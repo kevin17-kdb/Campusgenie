@@ -1,11 +1,15 @@
+FROM node:22-alpine AS build
+WORKDIR /app/client
+COPY client/package*.json ./
+RUN npm ci
+COPY client/ .
+RUN npm run build
+
 FROM node:22-alpine
-
-WORKDIR /app
-COPY server/package*.json ./server/
-RUN npm --prefix server install --omit=dev
-
-COPY server ./server
-
-EXPOSE 5000
 WORKDIR /app/server
-CMD ["node", "server.js"]
+COPY server/package*.json ./
+RUN npm ci --omit=dev
+COPY server/ .
+COPY --from=build /app/client/dist /app/client/dist
+USER node
+CMD ["node","server.js"]

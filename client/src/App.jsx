@@ -1,60 +1,424 @@
-import { BrowserRouter, Navigate, Route, Routes } from "react-router-dom";
-import { AuthProvider, useAuth } from "./context/AuthContext";
-import { ThemeProvider } from "./context/ThemeContext";
-import { StudentProvider } from "./context/StudentContext";
-import Layout from "./components/Layout";
-import Landing from "./pages/Landing";
-import Login from "./pages/Login";
-import Dashboard from "./pages/Dashboard";
-import Chat from "./pages/Chat";
-import Student from "./pages/Student";
-import Services from "./pages/Services";
-import Knowledge from "./pages/Knowledge";
+import { useEffect, useState, useRef } from "react";
 
-function Protected({ children }) {
-  const { auth, ready } = useAuth();
-  if (!ready) {
-    return <div style={{ display: "grid", placeItems: "center", height: "100%" }}>Loading…</div>;
-  }
-  if (!auth) return <Navigate to="/login" replace />;
-  return children;
-}
-
-function PublicAuth() {
-  const { auth, ready } = useAuth();
-  if (!ready) return null;
-  if (auth) return <Navigate to="/" replace />;
-  return <Landing />;
-}
-
-export default function App() {
+const paths = {
+  book: "M12 6Q7 2 2 5V20Q7 17 12 21Q17 17 22 20V5Q17 2 12 6V21",
+  globe:
+    "M22 12A10 10 0 1 1 2 12A10 10 0 1 1 22 12M2 12H22M12 2Q3 12 12 22Q21 12 12 2",
+  arrow: "M4 12H20M13 5L20 12L13 19",
+  school: "M2 8L12 2L22 8ZM5 11V18M10 11V18M14 11V18M19 11V18M2 21H22",
+  chat: "M3 4H21V17H10L4 21V17H3Z M7 9H17M7 13H13",
+  plus: "M12 4V20M4 12H20",
+  link: "M6 18L19 5M7 5H19V17",
+  star: "M12 2Q13 11 22 12Q13 13 12 22Q11 13 2 12Q11 11 12 2Z",
+  close: "M5 5L19 19M19 5L5 19",
+};
+function Icon({ id }) {
   return (
-    <ThemeProvider>
-      <AuthProvider>
-        <StudentProvider>
-          <BrowserRouter>
-            <Routes>
-              <Route path="/landing" element={<Landing />} />
-              <Route path="/login" element={<PublicAuth />} />
-              <Route path="/login/form" element={<Login />} />
-              <Route
-                element={
-                  <Protected>
-                    <Layout />
-                  </Protected>
+    <svg
+      width="20"
+      height="20"
+      viewBox="0 0 24 24"
+      fill="none"
+      stroke="currentColor"
+      strokeWidth="1.7"
+      strokeLinecap="round"
+      strokeLinejoin="round"
+      aria-hidden="true"
+    >
+      <path d={paths[id]} />
+    </svg>
+  );
+}
+async function api(path, body) {
+  const response = await fetch(
+    "/api/" + path,
+    body
+      ? {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify(body),
+        }
+      : {},
+  );
+  const data = await response.json();
+  if (!response.ok)
+    throw Error(
+      typeof data.error === "string" ? data.error : "Request failed.",
+    );
+  return data;
+}
+function Source({ doc }) {
+  return (
+    <a
+      className="source"
+      href={doc.url}
+      target="_blank"
+      rel="noopener noreferrer"
+    >
+      <Icon id="book" />
+      <span>
+        {doc.title}
+        <small>{doc.url}</small>
+      </span>
+      <Icon id="link" />
+    </a>
+  );
+}
+export default function App() {
+  const [campus, setCampus] = useState(null),
+    [view, setView] = useState("loading");
+  const [draft, setDraft] = useState(null),
+    [selected, select] = useState([]);
+  const [busy, setBusy] = useState(""),
+    [error, setError] = useState("");
+  const [url, setUrl] = useState(""),
+    [query, setQuery] = useState(""),
+    [messages, update] = useState([]);
+  const end = useRef(null);
+  function go(page) {
+    setView(page);
+    setError("");
+    setDraft(null);
+  }
+  function switchTo(w) {
+    setCampus(w);
+    update([]);
+    setQuery("");
+    setUrl("");
+    go(w ? "chat" : "setup");
+  }
+  async function run(label, fn) {
+    setBusy(label);
+    setError("");
+    try {
+      await fn();
+    } catch (e) {
+      if (draft) setDraft(null);
+      setError(e.message);
+    } finally {
+      setBusy("");
+    }
+  }
+  useEffect(() => {
+    run("Connecting", async () => switchTo((await api("workspace")).workspace));
+  }, []);
+  useEffect(() => {
+    if (messages.length) end.current?.scrollIntoView({ block: "nearest" });
+  }, [messages]);
+  function preview(value) {
+    run("Reading website", async () => {
+      const d = await api("preview", { url: value });
+      setDraft(d);
+      select(d.choices.slice(0, 8).map((_, i) => i));
+    });
+  }
+  function ask(q) {
+    if (!q.trim() || busy) return;
+    run("Checking sources", async () => {
+      const { answers } = await api("ask", {
+        version: campus.version,
+        query: q,
+      });
+      update((old) => [...old, { q, answers }]);
+      setQuery("");
+    });
+  }
+  const prompts = campus?.sample
+    ? [
+        "How do I contact placements?",
+        "Where is the health centre?",
+        "Exam results and engineering syllabus",
+      ]
+    : campus?.docs.slice(0, 4).map((d) => d.title);
+  return (
+    <>
+      <header>
+        <button
+          className="logo"
+          disabled={!!busy}
+          onClick={() => go(campus ? "chat" : "setup")}
+        >
+          <i>
+            <Icon id="book" />
+          </i>
+          CampusGenie
+        </button>
+        {campus ? (
+          <nav>
+            {[
+              ["chat", "Assistant", "chat"],
+              ["sources", "Sources", "book"],
+              ["setup", "Switch college", "plus"],
+            ].map(([page, label, id]) => (
+              <button
+                key={page}
+                disabled={!!busy}
+                className={view === page ? "active" : ""}
+                onClick={() => go(page)}
+              >
+                <Icon id={id} />
+                {label}
+              </button>
+            ))}
+          </nav>
+        ) : (
+          <span className="tag">College assistant</span>
+        )}
+      </header>
+      <main aria-busy={!!busy}>
+        {view === "loading" && !busy && (
+          <button onClick={() => location.reload()}>Retry connection</button>
+        )}
+        {view === "setup" && !draft && (
+          <section className="welcome">
+            <div className="intro">
+              <div className="eyebrow">
+                <Icon id="star" /> YOUR CAMPUS ASSISTANT
+              </div>
+              <h1>
+                One place for
+                <br />
+                college <em>answers.</em>
+              </h1>
+              <p>
+                Connect your college website. Ask about exams, fees or
+                placements and see the pages behind each answer.
+              </p>
+              <form
+                className="entry"
+                onSubmit={(e) => {
+                  e.preventDefault();
+                  preview(url);
+                }}
+              >
+                <Icon id="globe" />
+                <input
+                  required
+                  value={url}
+                  onChange={(e) => setUrl(e.target.value)}
+                  aria-label="College website"
+                  placeholder="Enter your college website"
+                />
+                <button className="primary" disabled={!!busy}>
+                  Review pages <Icon id="arrow" />
+                </button>
+              </form>
+              <div className="try">
+                Just exploring?{" "}
+                <button disabled={!!busy} onClick={() => preview("example")}>
+                  Try Osmania University <Icon id="link" />
+                </button>
+              </div>
+            </div>
+            <img src="/college.svg" alt="" />
+          </section>
+        )}
+        {draft && (
+          <section className="sheet">
+            <div className="eyebrow">REVIEW SOURCES</div>
+            <h2>{draft.name}</h2>
+            <p>
+              {draft.sample
+                ? "These are reference notes from public OU pages, not a live crawl."
+                : "Choose up to 12 public pages. Only the selected pages will be imported."}{" "}
+              {campus && "Approval replaces your current sources and chat."}
+            </p>
+            <div className="rows">
+              {draft.choices.map((doc, i) => (
+                <div className="choice" key={doc.url}>
+                  <input
+                    type="checkbox"
+                    aria-label={doc.title}
+                    checked={selected.includes(i)}
+                    disabled={
+                      !!busy || (!selected.includes(i) && selected.length >= 12)
+                    }
+                    onChange={(e) =>
+                      select(
+                        e.target.checked
+                          ? [...selected, i]
+                          : selected.filter((k) => k !== i),
+                      )
+                    }
+                  />
+                  <Source doc={doc} />
+                </div>
+              ))}
+            </div>
+            <div className="tools">
+              <button
+                disabled={!!busy}
+                onClick={() =>
+                  run("Cancelling", async () => {
+                    await api("cancel", { approval: draft.approval });
+                    go(campus ? "chat" : "setup");
+                  })
                 }
               >
-                <Route path="/" element={<Dashboard />} />
-                <Route path="/chat" element={<Chat />} />
-                <Route path="/student" element={<Student />} />
-                <Route path="/services" element={<Services />} />
-                <Route path="/knowledge" element={<Knowledge />} />
-              </Route>
-              <Route path="*" element={<Navigate to="/" replace />} />
-            </Routes>
-          </BrowserRouter>
-        </StudentProvider>
-      </AuthProvider>
-    </ThemeProvider>
+                Cancel
+              </button>
+              <button
+                className="primary"
+                disabled={!!busy || !selected.length}
+                onClick={() =>
+                  run("Importing sources", async () =>
+                    switchTo(
+                      (
+                        await api("approve", {
+                          selected,
+                          approval: draft.approval,
+                        })
+                      ).workspace,
+                    ),
+                  )
+                }
+              >
+                Approve import ({selected.length}) <Icon id="arrow" />
+              </button>
+            </div>
+          </section>
+        )}
+        {view === "sources" && (
+          <section className="sheet">
+            <div className="eyebrow">SOURCE LIBRARY</div>
+            <h2>{campus.name}</h2>
+            <p>
+              {campus.sample ? "Example notes" : "Website snapshot"} ·{" "}
+              {new Date(campus.created).toLocaleString()} · Use Switch college
+              to refresh or replace these pages.
+            </p>
+            {campus.docs.map((doc) => (
+              <Source key={doc.url} doc={doc} />
+            ))}
+            {!!campus.failed.length && (
+              <details>
+                <summary>Skipped pages ({campus.failed.length})</summary>
+                {campus.failed.map((u) => (
+                  <p key={u}>{u}</p>
+                ))}
+              </details>
+            )}
+            <div className="tools">
+              <button
+                disabled={!!busy}
+                onClick={() => {
+                  if (confirm("Remove this college and clear chat?"))
+                    run("Removing", async () => {
+                      await api("clear", {});
+                      switchTo(null);
+                    });
+                }}
+              >
+                Remove college
+              </button>
+              <button className="primary" onClick={() => go("chat")}>
+                Ask a question <Icon id="arrow" />
+              </button>
+            </div>
+          </section>
+        )}
+        {view === "chat" && (
+          <section className="chat">
+            <div className="context">
+              <Icon id="school" />
+              <strong>{campus.name}</strong>
+              <button disabled={!!busy} onClick={() => go("sources")}>
+                {campus.docs.length} {campus.sample ? "example notes" : "pages"}
+                {campus.failed.length
+                  ? " · " + campus.failed.length + " skipped"
+                  : ""}
+              </button>
+              {!!messages.length && (
+                <button disabled={!!busy} onClick={() => update([])}>
+                  <Icon id="plus" />
+                  New chat
+                </button>
+              )}
+            </div>
+            {!messages.length && (
+              <div className="hello">
+                <i>
+                  <Icon id="star" />
+                </i>
+                <h2>What would you like to know?</h2>
+                <p>Ask one question or combine a few in the same message.</p>
+                <div className="prompts">
+                  {prompts.map((q, i) => (
+                    <button key={i} disabled={!!busy} onClick={() => ask(q)}>
+                      {q}
+                      <Icon id="arrow" />
+                    </button>
+                  ))}
+                </div>
+              </div>
+            )}
+            {messages.map(({ q, answers }, i) => (
+              <article key={i}>
+                <div className="bubble">{q}</div>
+                {answers.map((a, k) => (
+                  <div className="reply" key={k}>
+                    <div className="eyebrow">
+                      <Icon id="star" />
+                      {a.agent} · {a.mode}
+                    </div>
+                    {answers.length > 1 && <strong>{a.question}</strong>}
+                    <p>{a.answer}</p>
+                    {a.sources.map((s, j) => (
+                      <details key={j}>
+                        <summary>
+                          [{j + 1}] {s.title}
+                        </summary>
+                        <blockquote>{s.excerpt}</blockquote>
+                        <Source doc={s} />
+                      </details>
+                    ))}
+                  </div>
+                ))}
+              </article>
+            ))}
+            <div ref={end} />
+            <div className="composer">
+              <form
+                className="entry"
+                onSubmit={(e) => {
+                  e.preventDefault();
+                  ask(query);
+                }}
+              >
+                <input
+                  maxLength={600}
+                  aria-label="Question"
+                  value={query}
+                  disabled={!!busy}
+                  onChange={(e) => setQuery(e.target.value)}
+                  placeholder="Ask about your college…"
+                />
+                <button
+                  aria-label="Send question"
+                  className="primary"
+                  disabled={!!busy || !query.trim()}
+                >
+                  <Icon id="arrow" />
+                </button>
+              </form>
+              <small>
+                Answers use your selected sources. Check the original notice for
+                updates.
+              </small>
+            </div>
+          </section>
+        )}
+        {(error || busy) && (
+          <div className="status" role="status">
+            {error || busy + "…"}
+            {error && (
+              <button aria-label="Dismiss" onClick={() => setError("")}>
+                <Icon id="close" />
+              </button>
+            )}
+          </div>
+        )}
+      </main>
+    </>
   );
 }

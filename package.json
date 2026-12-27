@@ -1,9 +1,9 @@
 {
-  "name": "agentx-2026",
+  "name": "campusgenie",
   "version": "2.0.0",
   "private": true,
   "type": "module",
-  "description": "AgentX 2026 Smart Campus — MERN + zero-dependency agent service",
+  "description": "CampusGenie college website assistant",
   "scripts": {
     "setup": "npm --prefix server install && npm --prefix client install",
     "dev:agent": "node scripts/run-agent.js",
@@ -12,7 +12,7 @@
     "dev": "concurrently -k -n agent,api,ui -c yellow,blue,green \"npm:dev:agent\" \"npm:dev:server\" \"npm:dev:client\"",
     "build": "npm --prefix client run build",
     "start": "concurrently -k -n agent,api -c yellow,blue \"npm:dev:agent\" \"npm --prefix server run start\"",
-    "verify": "node scripts/verify.js"
+    "verify": "npm run build && node --check server/server.js"
   },
   "devDependencies": {
     "concurrently": "^9.1.2"
