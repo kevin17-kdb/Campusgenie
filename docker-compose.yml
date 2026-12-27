@@ -9,9 +9,7 @@ services:
       dockerfile: agent-service/Dockerfile
     environment:
       EMBEDDINGS: ${EMBEDDINGS:-tfidf}
-      LLM_URL: ${LLM_URL:-}
-      LLM_MODEL: ${LLM_MODEL:-}
-      LLM_KEY: ${LLM_KEY:-}
+      GROQ_API_KEY: ${GROQ_API_KEY:-}
     mem_limit: 2g
   web:
     build:

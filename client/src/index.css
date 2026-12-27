@@ -421,20 +421,17 @@ blockquote {
     padding-left: 13px;
   }
 }
-.ollama {
+.cloud {
   display: flex;
-  align-items: center;
-  gap: 10px;
   flex-wrap: wrap;
-  margin-top: 16px;
-}
-.ollama button,
-.ollama select {
-  background: #e0ece5;
-  color: #154b45;
-  border: 1px solid #cfdfd6;
-  padding: 8px 12px;
-  border-radius: 10px;
+  gap: 8px;
+  align-items: center;
+  margin: 16px 0;
   font-size: 14px;
-  max-width: 100%;
+  cursor: pointer;
+}
+.cloud input {
+  width: 18px;
+  height: 18px;
+  accent-color: #154b45;
 }

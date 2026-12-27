@@ -33,16 +33,10 @@ Open http://localhost:5173 in development. Run the tests with the virtual enviro
 - LangGraph splits up to five question parts and routes them by keyword to ten domain nodes. Admissions, academics, exams, finance, careers, library, housing, transport, student life and student services share a retrieval implementation with separate topic vocabularies. These are rule-based specialists.
 - Chroma indexes overlapping passages per snapshot on first query. The default uses local TF-IDF vectors. BM25+ reranks the closest 24 passages with a domain tie-breaker and lexical evidence checks. Up to three passages are shown for each part. With no model configured, answers are source extracts. The match check can miss paraphrases or surface partial evidence. Verify deadlines and policies at the source.
 
-## Optional generation
+## Optional Groq summaries
 
-Copy .env.example to .env for Compose. Set LLM_URL to a complete OpenAI-compatible chat completions endpoint, LLM_MODEL to the model name and LLM_KEY if needed. With this enabled, the service sends each question and retrieved passages to that provider. Responses without valid numbered references fall back to extracts. Set EMBEDDINGS=minilm to use Chroma's default neural embedding model (first run needs a model download). For development outside Compose, export these settings into the Python process environment.
+The default uses source extracts with no AI service. No local model server is needed. To enable summaries, create your own key at https://console.groq.com/keys on a free account. Set GROQ_API_KEY in the repository root .env for Docker Compose. Keep it private and out of source control. Run `docker compose up -d --build`. In development outside Compose, export the variable to the Python process.
 
-This is a local application. Keep the Python service and MongoDB private. Before hosting for untrusted users, isolate document parsing, enforce outbound network limits, add abuse controls and review site permissions. Never paste private or signed URLs.
+In Assistant, enable **Groq AI** before asking. Only questions with matches and their retrieved snippets go to Groq. Each question part can use one API call. The browser never receives the key. No automatic retries, background polling or local AI connections are used. Groq limits and models can change. Check https://console.groq.com/docs/rate-limits. Missing credentials, errors or invalid citation numbers fall back to extracts. Verify important answers against the original documents.
 
-## Connect Ollama on your own computer
-
-1. Open Ollama and check installed models with `ollama list`. If needed, download a chat model with `ollama pull llama3.2:3b`. If the desktop app isn't running, start `ollama serve`.
-2. Open CampusGenie at http://127.0.0.1:5000 (or http://127.0.0.1:5173 in development) on that same computer. Import your college or try the example.
-3. In Assistant, click **Connect Ollama** and select a locally installed chat model. Ask a question and check the Ollama model label on the response. Refresh models after installing a new one.
-
-The browser calls the local Ollama API on port 11434. No public tunnel, Docker network changes or API token are needed. The app server still receives questions for retrieval. Selecting Ollama bypasses the optional server LLM and passes the retrieved snippets to your selected model. Choose a downloaded model, since cloud models may forward data externally. If generation fails or citations are missing or out of range, CampusGenie shows the source extract. A valid citation number alone does not guarantee accuracy.
+This update ignores legacy LLM_URL settings. Rebuild and reload any old tabs. It does not manage other software on your computer. To stop the local app, run `docker compose down`. For continuous availability a separate host is needed. Keep Python and MongoDB private, protect access to the API and isolate document parsing before public deployment.

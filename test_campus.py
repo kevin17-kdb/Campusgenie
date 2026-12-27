@@ -46,3 +46,34 @@ class CampusTest(unittest.TestCase):
         pdf.write(buf)
         doc,_ = web.parse('https://example.edu/times.pdf','application/pdf',buf.getvalue())
         self.assertIn('Library hours',doc['text'])
+
+
+class CloudTests(unittest.TestCase):
+    hits = [dict(excerpt='The library opens at nine.')]
+
+    @patch.dict('os.environ', {'GROQ_API_KEY':'test-only','LLM_URL':'http://localhost:11434'})
+    @patch('backend.rag.urlopen')
+    def test_opt_in_and_no_evidence(self, send):
+        rag.generate('Library hours', self.hits)
+        rag.generate('Missing', [], cloud=True)
+        send.assert_not_called()
+
+    @patch.dict('os.environ', {'GROQ_API_KEY':''})
+    @patch('backend.rag.urlopen')
+    def test_keyless(self, send):
+        self.assertIn('key missing', rag.generate('Library', self.hits, cloud=True)[1])
+        send.assert_not_called()
+
+    @patch.dict('os.environ', {'GROQ_API_KEY':'test-only'})
+    @patch('backend.rag.urlopen')
+    def test_summary_and_limit(self, send):
+        from urllib.error import HTTPError
+        send.return_value.__enter__.return_value.read.return_value = (
+            b'{"choices":[{"message":{"content":"Nine [1]"},"finish_reason":"stop"}]}')
+        self.assertEqual(rag.generate('Library',self.hits,cloud=True),('Nine [1]','Groq AI'))
+        self.assertEqual(send.call_args.args[0].full_url,'https://api.groq.com/openai/v1/chat/completions')
+        send.side_effect = HTTPError('',429,'Limit',{},None)
+        answer, mode = rag.generate('Library',self.hits,cloud=True)
+        self.assertIn('limit reached',mode)
+        self.assertIn('nine',answer)
+        self.assertEqual(send.call_count,2)

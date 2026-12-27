@@ -141,7 +141,7 @@ app.use("/api", chatLimiter, async (req, res) => {
         await agent("/ask", {
           docs: w.docs,
           query,
-          local: req.body.local === true,
+          cloud: req.body.cloud === true,
         }),
       );
     }

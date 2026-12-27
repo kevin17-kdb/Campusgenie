@@ -1,4 +1,3 @@
-import { listModels, summarize } from "./ollama";
 import { useEffect, useState, useRef } from "react";
 
 const paths = {
@@ -75,25 +74,7 @@ export default function App() {
   const [url, setUrl] = useState(""),
     [query, setQuery] = useState(""),
     [messages, update] = useState([]);
-  const [models, setModels] = useState([]);
-  const [model, setModel] = useState("");
-  async function connect() {
-    setModel("");
-    setModels([]);
-    let names;
-    try {
-      names = await listModels();
-    } catch {
-      throw Error(
-        "Cannot reach Ollama. Open Ollama on this computer and use CampusGenie at 127.0.0.1:5000.",
-      );
-    }
-    if (!names.length)
-      throw Error(
-        "Ollama is running. Install a local chat model and reconnect.",
-      );
-    setModels(names);
-  }
+  const [cloud, setCloud] = useState(false);
   const end = useRef(null);
   function go(page) {
     setView(page);
@@ -138,20 +119,8 @@ export default function App() {
       const { answers } = await api("ask", {
         version: campus.version,
         query: q,
-        local: !!model,
+        cloud,
       });
-      if (model && answers.some((a) => a.sources.length)) {
-        setBusy("Asking " + model);
-        for (const [i, a] of answers.entries()) {
-          try {
-            answers[i] = await summarize(a, model);
-          } catch {
-            setError(
-              "Ollama failed or returned incomplete citations. Showing source text for the affected question.",
-            );
-          }
-        }
-      }
       update((old) => [...old, { q, answers }]);
       setQuery("");
     });
@@ -368,36 +337,20 @@ export default function App() {
                 </button>
               )}
             </div>
-            <div className="ollama">
-              <button
+            <label className="cloud">
+              <input
+                type="checkbox"
+                checked={cloud}
                 disabled={!!busy}
-                onClick={() => run("Checking Ollama", connect)}
-              >
-                {models.length ? "Refresh models" : "Connect Ollama"}
-              </button>
-              {models.length > 0 && (
-                <select
-                  aria-label="Ollama model"
-                  value={model}
-                  disabled={!!busy}
-                  onChange={(e) => setModel(e.target.value)}
-                >
-                  <option value="">Select a chat model</option>
-                  {models.map((name) => (
-                    <option key={name} value={name}>
-                      {name}
-                    </option>
-                  ))}
-                </select>
-              )}
+                onChange={(event) => setCloud(event.target.checked)}
+              />
+              <strong>Groq AI</strong>
               <small>
-                {model
-                  ? "Ollama selected · answers use your sources"
-                  : models.length
-                    ? "Connected · choose a local chat model"
-                    : "Optional · use a model on this computer"}
+                {cloud
+                  ? "Questions and matching passages go to Groq if a server key is configured."
+                  : "Off · answers come directly from your sources."}
               </small>
-            </div>
+            </label>
             {!messages.length && (
               <div className="hello">
                 <i>
