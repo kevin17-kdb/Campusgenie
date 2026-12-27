@@ -401,8 +401,7 @@ export default function App() {
               />
               <strong>Web search</strong>
               <small>
-                Search the college site for missing details and check employer
-                pages for placements.
+                Search college notices and public internship boards in India.
               </small>
             </label>
             <label className="cloud">
@@ -460,6 +459,82 @@ export default function App() {
                       <button onClick={() => go("dashboard")}>
                         View dashboard →
                       </button>
+                    )}
+                    {a.sources.map(
+                      ({ job, url }, j) =>
+                        job && (
+                          <section className="jobCard" key={url}>
+                            <div className="jobMeta">
+                              <strong>
+                                {job.company} · {job.location}
+                              </strong>
+                              <span>
+                                [{j + 1}] {job.provider}
+                              </span>
+                            </div>
+                            <h3>{job.role}</h3>
+                            <dl>
+                              {job.duration && (
+                                <>
+                                  <dt>Duration</dt>
+                                  <dd>{job.duration}</dd>
+                                </>
+                              )}
+                              {job.skills && (
+                                <>
+                                  <dt>Skills</dt>
+                                  <dd>{job.skills}</dd>
+                                </>
+                              )}
+                              {job.eligibility && (
+                                <>
+                                  <dt>Eligibility</dt>
+                                  <dd>{job.eligibility}</dd>
+                                </>
+                              )}
+                              {job.stipend && (
+                                <>
+                                  <dt>Stipend</dt>
+                                  <dd>{job.stipend}</dd>
+                                </>
+                              )}
+                              {job.deadline && (
+                                <>
+                                  <dt>Deadline</dt>
+                                  <dd>{job.deadline}</dd>
+                                </>
+                              )}
+                            </dl>
+                            {(!job.eligibility ||
+                              !job.stipend ||
+                              !job.deadline) && (
+                              <div className="jobNote">
+                                Check the listing for{" "}
+                                {[
+                                  !job.eligibility && "eligibility",
+                                  !job.stipend && "stipend",
+                                  !job.deadline && "deadline",
+                                ]
+                                  .filter(Boolean)
+                                  .join(", ")}
+                                .
+                              </div>
+                            )}
+                            <div className="jobMeta">
+                              <small>
+                                Checked{" "}
+                                {new Date(job.checked).toLocaleString("en-IN")}
+                              </small>
+                              <a
+                                href={url}
+                                target="_blank"
+                                rel="noopener noreferrer"
+                              >
+                                View &amp; apply <Icon id="link" />
+                              </a>
+                            </div>
+                          </section>
+                        ),
                     )}
                     {a.links?.map((link) => (
                       <a

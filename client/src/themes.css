@@ -490,3 +490,44 @@ details,
     display: none;
   }
 }
+.jobCard {
+  margin: 16px 0;
+  padding: clamp(15px,3vw,24px);
+  border: 1px solid var(--border);
+  background: var(--card);
+  border-radius: 18px;
+  overflow-wrap: anywhere;
+}
+.jobMeta {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 10px;
+  color: var(--muted);
+  font-size: .9rem;
+}
+.jobMeta strong { color: var(--accent); }
+.jobCard h3 { margin: 10px 0 0; color: var(--ink); }
+.jobCard dl {
+  display: grid;
+  grid-template-columns: auto 1fr;
+  gap: 8px 14px;
+  font-size: .9rem;
+  line-height: 1.5;
+}
+.jobCard dt { color: var(--muted); }
+.jobCard dd { margin: 0; }
+.jobMeta a {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  color: var(--accent);
+  background: var(--soft);
+  padding: 9px 14px;
+  border-radius: 10px;
+  font-weight: 700;
+  text-decoration: none;
+}
+.jobMeta a:hover { text-decoration: underline; }
+.jobNote { color: var(--muted); font-size: .88rem; margin-bottom: 14px; }

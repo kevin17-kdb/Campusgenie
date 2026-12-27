@@ -3,7 +3,7 @@ import re
 from concurrent.futures import ThreadPoolExecutor
 from urllib.parse import urlencode, urlsplit, parse_qs, urljoin
 from bs4 import BeautifulSoup
-from backend import web
+from backend import web, openings
 
 COMPANIES = {
     'google': 'www.google.com', 'microsoft':'jobs.careers.microsoft.com',
@@ -52,15 +52,23 @@ def discover(docs, question):
     words = set(re.findall(r'\w+', question.lower()))
     company = next((k for k in COMPANIES if k in words), '')
     branch = next((k for k in BRANCHES if k in words and k!='it'), '')
+    if not branch and re.search('computer science|software|swe|sde',question,re.I):
+        branch = 'cse'
+    board = next((k for k,v in openings.BOARDS.items() if k in words or v.lower() in question.lower()),'')
+    company = company or board
     campus = web.site(docs[0]['url'])
     jobs = [(links,(campus, f'{company} {branch} campus placement recruitment notice'))]
-    if company:
+    if company in COMPANIES:
         jobs.append((links,(COMPANIES[company], f'{BRANCHES.get(branch,"")} graduate internship India')))
     if company=='google':
         jobs.append((google_jobs,()))
     urls = [d['url'] for d in docs if re.search('placement|career|recruit',d['title'],re.I)][:2]
     failed = 0
-    with ThreadPoolExecutor(max_workers=3) as pool:
+    with ThreadPoolExecutor(max_workers=4) as pool:
+        boards = None
+        if (re.search(openings.INTERN,question,re.I) and (not company or company in openings.BOARDS)
+                and not re.search(r'\bon[ -]campus\b|campus only',question,re.I)):
+            boards = pool.submit(openings.search,question,company,branch)
         tasks = [pool.submit(fn,*args) for fn,args in jobs]
         for task in tasks:
             try:
@@ -73,4 +81,6 @@ def discover(docs, question):
         failed += len(result['failed'])
     except ValueError:
         fresh = []
+    if boards:
+        return fresh, company, branch, campus, failed, boards.result()
     return fresh, company, branch, campus, failed
