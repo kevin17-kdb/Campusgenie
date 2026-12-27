@@ -10,6 +10,7 @@ import { join } from "node:path";
  * Runs from the repo root so `backend.*` imports resolve.
  */
 const root = process.cwd();
+if (existsSync(join(root, ".env"))) process.loadEnvFile(join(root, ".env"));
 const venvPy =
   process.platform === "win32"
     ? join(root, ".venv", "Scripts", "python.exe")

@@ -10,11 +10,17 @@ Choose a college, sign in as one of five fictional students, and check your acad
 4. Try “How can I see my marksheet?”, “My attendance and my fee balance” and “Are there any placements for CSE students at Google?” Expand the ten agents to see routing or pick a question.
 5. Sign out before changing demo students. Real accounts would require an authorized college identity provider and a student information system integration.
 
+## Dashboard and schedules
+
+The palette selector saves Iris, Lagoon, Sunset or Midnight in this browser. The chart shows each completed semester’s GPA with a labeled vertical range. The attendance and tuition rings use attended classes and the paid fraction respectively. Course bars show internal marks or attendance out of 100.
+
+Ask “Is the library open now?” in the OU example. The response uses the [main library schedule](https://www.osmania.ac.in/oulwebpage/LibHours.htm) and Indian Standard Time. This is a timetable estimate, not live door status. Exam extensions, movable holidays and special notices require confirmation. Older complete six-note OU example sessions also receive the timing reference. Other campuses use their own documents.
+
 ## Orchestrator and web research
 
 The server selects the active profile from the browser session. Profile lookups run separately from cloud generation and web research. Unsupported topics get a “Cannot answer” response. Routing is rule-based and can misclassify ambiguous questions.
 
-Placement searches are on by default and can be disabled. The server searches DuckDuckGo HTML using the college host, recognized employer and branch terms, then fetches same-host pages and supported employer pages via HTTPS. Google queries also check Google Careers in India. The search uses public web pages, with no access to your personal browser or logged-in accounts. Chroma and BM25+ rank the evidence. Employer opportunities are shown separately from college notices. Inspect the original date, eligibility and application status. Search providers may block requests or change their markup. An incomplete search does not establish that there are no jobs.
+When an approved source lacks an answer, Web search can query the selected college host for relevant pages using domain terms. Unverified campus details are never deliberately filled in by the model. Placement searches are on by default and can be disabled. The server searches DuckDuckGo HTML using the college host, recognized employer and branch terms, then fetches same-host pages and supported employer pages via HTTPS. Google queries also check Google Careers in India. The search uses public web pages, with no access to your personal browser or logged-in accounts. Chroma and BM25+ rank the evidence. Employer opportunities are shown separately from college notices. Inspect the original date, eligibility and application status. Search providers may block requests or change their markup. An incomplete search does not establish that there are no jobs.
 
 ## Run locally
 
@@ -24,7 +30,7 @@ With Docker Desktop running, execute the following from the repository root.
 docker compose up --build
 ```
 
-Open http://localhost:5000. The demo needs no external account or API key. Choose **Try Osmania University** for six manually summarized public references with links. These notes are a dated example, separate from the website importer. Try asking “How do I contact placements?” or “Exam results and engineering syllabus”.
+Open http://localhost:5000. The demo needs no external account or API key. Choose **Try Osmania University** for seven manually summarized public references with links. These notes are a dated example, separate from the website importer. Try asking “How do I contact placements?” or “Exam results and engineering syllabus”.
 
 For development, use Node 22 and Python 3.12.
 
@@ -49,9 +55,9 @@ Open http://localhost:5173 in development. Run the tests with the virtual enviro
 
 ## Optional Groq summaries
 
-The default uses source extracts with no AI service. No local model server is needed. To enable summaries, create your own key at https://console.groq.com/keys on a free account. Set GROQ_API_KEY in the repository root .env for Docker Compose. Keep it private and out of source control. Run `docker compose up -d --build`. In development outside Compose, export the variable to the Python process.
+The default uses source extracts with no AI service. No local model server is needed. To enable summaries, create your own key at https://console.groq.com/keys on a free account. Set GROQ_API_KEY in the repository root .env for Docker Compose. Keep it private and out of source control. Run `docker compose up -d --build`. The Node 22 development launcher also loads the root .env. Restart the app after changing it.
 
-In Assistant, enable **Groq AI** before asking. Groq receives ordinary matched questions and their retrieved snippets. Keep personal information out of your questions. Dashboard lookups and placement evidence use deterministic handlers. Each question part can use one API call. The browser never receives the key. No automatic retries, background polling or local AI connections are used. Groq limits and models can change. Check https://console.groq.com/docs/rate-limits. Missing credentials, errors or invalid citation numbers fall back to extracts. Verify important answers against the original documents.
+In Orchestrator, enable **Groq AI** before asking. Groq receives ordinary matched questions and their retrieved snippets. Keep personal information out of your questions. Dashboard lookups and placement evidence use deterministic handlers. Each question part can use one API call. The browser only checks whether the Python process has a non-empty key. “Key loaded” indicates configuration, not authentication. Try “How do I contact placements?” with Groq enabled to test a cited summary. The browser never receives the key. No automatic retries, background polling or local AI connections are used. Groq limits and models can change. Check https://console.groq.com/docs/rate-limits. Missing credentials, errors or invalid citation numbers fall back to extracts. Verify important answers against the original documents.
 
 This update ignores legacy LLM_URL settings. Rebuild and reload any old tabs. It does not manage other software on your computer. To stop the local app, run `docker compose down`. For continuous availability a separate host is needed. Keep Python and MongoDB private, protect access to the API and isolate document parsing before public deployment.
 

@@ -128,3 +128,33 @@ class PortalTest(unittest.TestCase):
                  'library hours','hostel rules','bus routes','events','student welfare']
         self.assertEqual([rag.route({'parts':[q]}) for q in samples], list(rag.DOMAINS))
         self.assertTrue(all(rag.allowed(q) for q in samples))
+
+
+class LibraryTest(unittest.TestCase):
+    def test_calendar(self):
+        from backend.library import schedule, IST
+        from datetime import datetime
+        for month,day,hour,minute,status in [
+            (12,27,16,29,'open'), (12,27,16,30,'closed'), (12,12,9,30,'closed'),
+            (12,19,9,30,'open'), (12,21,21,0,'closed'),(1,26,12,0,'closed')]:
+            now=datetime(2026,month,day,hour,minute,tzinfo=IST)
+            self.assertIn(status,schedule('is library open now',now)[0])
+
+    @patch('backend.rag.urlopen')
+    def test_screenshot(self,send):
+        from backend.library import URL
+        docs=[dict(url=URL,title='OU library',text='Library hours and holidays')]
+        for cloud in [False,True]:
+            answer=rag.ask(docs,'is library open now',live=True,cloud=cloud)['answers'][0]
+            self.assertEqual(answer['sources'][0]['url'],URL)
+            self.assertEqual(answer['mode'],'Published hours · IST')
+        send.assert_not_called()
+
+    @patch('backend.careers.links',return_value=['https://other.edu/times'])
+    @patch('backend.web.collect',return_value={'docs':[dict(title='Library',url='https://other.edu/times',text='Library hours are 10 AM to 8 PM from Monday to Friday.')]})
+    def test_other_campus(self,collect,links):
+        docs=[dict(url='https://other.edu/',title='Other',text='Admissions and enrolment')]
+        result=rag.ask(docs,'is library open now',live=True)['answers'][0]
+        self.assertIn('10 AM',result['answer'])
+        self.assertNotIn('OU main',result['answer'])
+        links.assert_called_once_with('other.edu','library opening hours')

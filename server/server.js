@@ -40,7 +40,17 @@ async function save(id, data) {
 }
 async function load(id) {
   const row = uri ? await Workspace.findById(id).lean() : memory.get(id);
-  return row && row.expires > Date.now() ? row.data : null;
+  if (!row || row.expires <= Date.now()) return null;
+  const w = row.data;
+  // Upgrade the original full OU demo without overriding custom selections.
+  if (
+    w.sample &&
+    w.docs.length === 6 &&
+    example.slice(0, 6).every((e) => w.docs.some((d) => d.url === e.url))
+  ) {
+    return { ...w, docs: [...w.docs, example[6]] };
+  }
+  return w;
 }
 function summary(w) {
   return (
@@ -89,6 +99,12 @@ app.use("/api", chatLimiter, async (req, res) => {
     if (req.method !== "POST" || !req.is("application/json"))
       return fail("Use JSON.");
     const { url, query, approval, selected, version } = req.body;
+    if (req.path === "/provider") {
+      const w = await load(id);
+      if (!w?.studentId || w.version !== version)
+        return fail("Sign in first.", 401);
+      return res.json(await agent("/provider", {}));
+    }
     if (req.path === "/preview") {
       if (typeof url !== "string" || !url.trim())
         return fail("Enter a website.");

@@ -30,4 +30,9 @@ export const example = [
     "https://www.osmania.ac.in/examination-timetables.php",
     "Check the examination timetable page for exam schedules. Open the notice matching your programme and semester.",
   ],
+  [
+    "OU main library · Timings and holidays",
+    "https://www.osmania.ac.in/oulwebpage/LibHours.htm",
+    "The main library opens from 9 AM to 9 PM on ordinary working days. Sunday, second Saturday and most holiday hours are 10 AM to 4:30 PM. Semester exam hours may extend to 11 PM. Check the listed holiday closures.",
+  ],
 ].map(([title, url, text]) => ({ title, url, text }));

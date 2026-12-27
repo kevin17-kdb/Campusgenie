@@ -1,6 +1,6 @@
 """One content-addressed index per approved snapshot. No global campus filter."""
 import hashlib
-from backend import careers, web
+from backend import careers, web, library
 import json
 import math
 import os
@@ -30,7 +30,7 @@ DOMAINS = {
 STOP = set('a an the to on is was at in be from about by that this for how when where are it me i my we can do does of or and you our college university campus what which with please tell find give show get there any have who much your available information details want know would like could'.split())
 ALIASES = {}
 for group in ['exam exams examination examinations', 'fee fees', 'scholarship scholarships',
-              'library libraries','placement placements','hostel hostels','timing timings hour hours opens open opening',
+              'library libraries','placement placements','hostel hostels','timing timings hour hours opens open opening close closes closed closing time',
               'contact contacts phone telephone call number', 'result results','admission admissions',
               'timetable schedule', 'book books', 'course courses','bus buses','job jobs',
               'eligibility eligible','event events','apply applying','syllabus syllabi']:
@@ -114,6 +114,8 @@ class State(TypedDict):
 
 def route(state):
     q = state['parts'][0].lower()
+    if library.hours_question(q):
+        return 'Library'
     if re.search(r'\b(placements?|internships?|recruitment|hiring|jobs?|drives?|careers?)\b',q):
         return 'Careers'
     if re.search(r'\b(marks?|marksheets?|results?|exam|cgpa|sgpa|grades?)\b',q):
@@ -138,6 +140,8 @@ def record(q,p):
     q = re.sub(r"\b(what|where|how|when|it)'s\b",r'\1 is',q)
     if re.search(r"\b(other student|another student|everyone|classmates?|friend|his|her|their)\b|\bcg\d+|\w+'s\b",q):
         return 'Cannot answer. Only your own demo record is available.'
+    if library.hours_question(q):
+        return None
     courses = p['courses']
     if re.search(r'\b(marksheets?|marks?|grades?|sgpa|cgpa)\b|my results?',q):
         scores = ', '.join(f"{c['title']} {c['marks']}/100" for c in courses)
@@ -212,6 +216,8 @@ def generate(question, hits, cloud=False):
             if choice.get('finish_reason') == 'stop' and refs and all(1 <= int(n) <= len(hits) for n in refs):
                 return answer, 'Groq AI'
         except HTTPError as err:
+            if err.code in (401,403):
+                mode = 'Source extract · Groq key rejected'
             if err.code == 429:
                 mode = 'Source extract · Groq limit reached'
         except (OSError, ValueError, TypeError, AttributeError, KeyError, IndexError):
@@ -227,8 +233,53 @@ def generate(question, hits, cloud=False):
     return excerpt + ' [1]', mode
 
 
+
+# Use only topic vocabulary in external search, never a student's free-form query.
+def search_words(question):
+    if library.hours_question(question):
+        return ['library', 'timing']
+    filler = {'please','now','today','currently','right','check','see','access','information',
+              'look','about','need','help','want','available','download','people','students'}
+    return [w for w in tokens(question) if w not in filler]
+
+
+def lookup(question, name, index, live):
+    words = search_words(question)
+    topic = set(tokens(DOMAINS[name]))
+    host = web.site(index.rows[0][0]['url'])
+    hits = index.search(words,topic) if words else []
+    def suitable(results):
+        if library.hours_question(question) and re.search(r'\b(now|today|currently|tomorrow)\b',question,re.I):
+            return [hit for hit in results if 'library' in tokens(hit['excerpt']+' '+hit['title'])
+                    and re.search(r'\d\s*(?::\d\d|[ap]\.?m|\.\d\d)',hit['excerpt'],re.I)]
+        return results
+    hits = suitable(hits)
+    if hits:
+        return hits,[],False
+    terms = [w for w in words if w in topic or w in {'timing','hours','rules','deadline','eligibility'}]
+    if not terms:
+        terms = DOMAINS[name].split()[:2]
+    phrase = 'library opening hours' if library.hours_question(question) else ' '.join(terms[:5])
+    url = 'https://www.google.com/search?'+careers.urlencode({'q':f'site:{host} {phrase}'})
+    links = [dict(label=f'Search {host} for {phrase}',url=url)]
+    if not live or not words:
+        return [],links,False
+    try:
+        urls = careers.links(host,phrase)
+        if not urls:
+            return [],links,False
+        fresh = web.collect(urls)['docs']
+        temporary = Index('web-'+os.urandom(8).hex(),fresh)
+        try:
+            hits = suitable(temporary.search(words,topic))
+        finally:
+            client.delete_collection(temporary.db.name)
+        return hits,links,False
+    except Exception:
+        return [],links,True
+
+
 def specialist(name, vocab):
-    topic = set(tokens(vocab))
 
     def run(state):
         question, *rest = state['parts']
@@ -247,9 +298,23 @@ def specialist(name, vocab):
             links.append(dict(label='Check college notices',url='https://www.google.com/search?'+search))
             if company=='google':
                 links.append(dict(label='Search Google Careers',url=careers.GOOGLE+'?q=Software+Engineer+Intern&location=India'))
+        elif library.hours_question(question) and any(
+            doc['url']==library.URL for doc,_ in state['index'].rows
+        ) and not re.search(r'engineering|department|hostel|medical|law library',question,re.I):
+            answer,mode,hits = library.schedule(question)
         else:
-            hits = state['index'].search(tokens(question),topic)
-            answer,mode = generate(question,hits,state['cloud'])
+            hits,links,failed = lookup(question,name,state['index'],state['live'])
+            if hits:
+                answer,mode = generate(question,hits,state['cloud'])
+                if library.hours_question(question):
+                    answer = 'Published schedule, not live status. '+answer
+            else:
+                mode = 'Web search unavailable' if failed else 'No verified source'
+                answer = ('I couldn’t verify the library hours. Check the official timings before visiting.'
+                          if library.hours_question(question) else
+                          f'I couldn’t verify that in the {name.lower()} sources. Try the college search below or import the relevant notice.')
+                if state['cloud']:
+                    answer += ' No evidence was sent to Groq.'
         item = dict(question=question,agent=name if in_scope else 'Orchestrator',links=links,answer=answer,mode=mode,sources=hits)
         return dict(parts=rest,answers=state['answers']+[item])
     return run

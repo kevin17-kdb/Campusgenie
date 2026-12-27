@@ -1,3 +1,4 @@
+import { BannerArt, Metrics, History, Bar } from "./Charts";
 import { useState } from "react";
 import "./portal.css";
 
@@ -69,6 +70,7 @@ export function Dashboard({ campus, open }) {
   return (
     <section className="dash">
       <div className="profile">
+        <BannerArt />
         <div>
           <div className="eyebrow">{campus.name} · DEMO STUDENT</div>
           <h2>Welcome, {p.name.split(" ")[0]}.</h2>
@@ -79,30 +81,7 @@ export function Dashboard({ campus, open }) {
         </div>
         <button onClick={open}>Open Orchestrator →</button>
       </div>
-      <div className="metrics">
-        {[
-          ["CGPA", p.cgpa, "out of 10", "Marksheet"],
-          [
-            "Attendance",
-            p.attendance + "%",
-            "across five courses",
-            "Attendance",
-          ],
-          ["Courses", p.courses.length, "this semester", "Timetable"],
-          [
-            "Fees due",
-            rupees(p.balance),
-            p.balance ? "payment pending" : "paid in full",
-            "Fees",
-          ],
-        ].map(([label, num, hint, t]) => (
-          <button key={label} onClick={() => show(t)}>
-            <span>{label}</span>
-            <b>{num}</b>
-            <small>{hint}</small>
-          </button>
-        ))}
-      </div>
+      <Metrics p={p} show={show} />
       <div className="panels">
         <div className="panel">
           <div className="tabs">
@@ -122,16 +101,17 @@ export function Dashboard({ campus, open }) {
                 <h3>Internal marks</h3>
                 <button onClick={() => window.print()}>Print marksheet</button>
               </div>
-              {p.courses.map((c) => (
+              {p.courses.map((c, i) => (
                 <div className="line" key={c.title}>
                   <span>{c.title}</span>
+                  <Bar value={c.marks} index={i} />
                   <strong>{c.marks} / 100</strong>
                 </div>
               ))}
             </>
           )}
           {tab === "Attendance" &&
-            p.courses.map((c) => (
+            p.courses.map((c, i) => (
               <div className="line" key={c.title}>
                 <span>
                   {c.title}
@@ -139,6 +119,7 @@ export function Dashboard({ campus, open }) {
                     {c.attended} of {c.held} classes
                   </small>
                 </span>
+                <Bar value={(c.attended * 100) / c.held} index={i} />
                 <strong>{(c.attended * 100) / c.held}%</strong>
               </div>
             ))}
@@ -164,6 +145,12 @@ export function Dashboard({ campus, open }) {
               ))}
             </>
           )}
+          {tab === "Fees" && (
+            <div className="feeProgress">
+              <h3>{((100 * bill) / p.tuition).toFixed(1)}% paid</h3>
+              <Bar value={(100 * bill) / p.tuition} index={1} />
+            </div>
+          )}
           {tab === "Fees" &&
             [
               ["Semester tuition", p.tuition],
@@ -178,15 +165,7 @@ export function Dashboard({ campus, open }) {
           <small>Demo record · For illustration only</small>
         </div>
         <aside className="panel">
-          <div className="eyebrow">ACADEMIC HISTORY</div>
-          <h3>Semester GPA</h3>
-          {p.history.map((g, i) => (
-            <div className="gpa" key={i}>
-              Sem {i + 1}
-              <meter min="0" max="10" value={g} />
-              <strong>{g.toFixed(2)}</strong>
-            </div>
-          ))}
+          <History values={p.history} />
           <hr />
           <small>Academic advisor</small>
           <h3>{p.advisor}</h3>

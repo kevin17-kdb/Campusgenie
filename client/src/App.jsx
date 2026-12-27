@@ -1,3 +1,4 @@
+import { Theme } from "./Charts";
 import { Login, Dashboard, Agents } from "./Portal";
 import { useEffect, useState, useRef } from "react";
 
@@ -77,6 +78,25 @@ export default function App() {
     [messages, update] = useState([]);
   const [cloud, setCloud] = useState(false);
   const [live, setLive] = useState(true);
+  const [provider, setProvider] = useState("checking");
+  useEffect(() => {
+    if (view !== "chat" || !campus?.profile) return;
+    let current = true;
+    setProvider("checking");
+    api("provider", { version: campus.version })
+      .then((d) => {
+        if (current) {
+          setProvider(d.configured ? "configured" : "missing");
+          if (!d.configured) setCloud(false);
+        }
+      })
+      .catch(() => {
+        if (current) setProvider("offline");
+      });
+    return () => {
+      current = false;
+    };
+  }, [view, campus]);
   const end = useRef(null);
   function go(page) {
     setView(page);
@@ -107,7 +127,8 @@ export default function App() {
     run("Connecting", async () => switchTo((await api("workspace")).workspace));
   }, []);
   useEffect(() => {
-    if (messages.length) end.current?.scrollIntoView({ block: "nearest" });
+    if (messages.length)
+      end.current?.previousElementSibling?.scrollIntoView({ block: "start" });
   }, [messages]);
   function preview(value) {
     run("Reading website", async () => {
@@ -122,7 +143,7 @@ export default function App() {
       const { answers } = await api("ask", {
         version: campus.version,
         query: q,
-        cloud,
+        cloud: cloud && provider === "configured",
         live,
       });
       update((old) => [...old, { q, answers }]);
@@ -130,6 +151,7 @@ export default function App() {
     });
   }
   const prompts = [
+    "Is the library open now?",
     "How can I see my marksheet?",
     "My attendance and my fee balance",
     "Any placements for CSE students at Google?",
@@ -179,6 +201,7 @@ export default function App() {
         ) : (
           <span className="tag">College assistant</span>
         )}
+        <Theme />
       </header>
       <main aria-busy={!!busy}>
         {view === "login" && (
@@ -378,21 +401,28 @@ export default function App() {
               />
               <strong>Web search</strong>
               <small>
-                Check college and employer pages for placement questions.
+                Search the college site for missing details and check employer
+                pages for placements.
               </small>
             </label>
             <label className="cloud">
               <input
                 type="checkbox"
-                checked={cloud}
-                disabled={!!busy}
+                checked={cloud && provider === "configured"}
+                disabled={!!busy || provider !== "configured"}
                 onChange={(event) => setCloud(event.target.checked)}
               />
               <strong>Groq AI</strong>
               <small>
-                {cloud
-                  ? "Questions and matching passages go to Groq if a server key is configured."
-                  : "Off · answers come directly from your sources."}
+                {provider === "checking"
+                  ? "Checking the server key…"
+                  : provider === "offline"
+                    ? "Couldn’t check the agent service. Reopen Orchestrator to retry."
+                    : provider === "missing"
+                      ? "Key missing on this server. Restart Codespaces after adding the secret, or set GROQ_API_KEY in the local .env and restart."
+                      : cloud
+                        ? "Key loaded · Groq summarizes retrieved passages. Records and schedules use direct answers."
+                        : "Key loaded · enable summaries for matching campus sources."}
               </small>
             </label>
             {!messages.length && (

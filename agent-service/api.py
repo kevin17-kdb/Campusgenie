@@ -8,7 +8,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 from backend.rag import ask
 from backend.web import preview, collect
 
-actions = {'/ask':ask, '/preview':preview, '/collect':collect}
+actions = {'/provider':lambda:dict(configured=bool(os.getenv('GROQ_API_KEY','').strip())),'/ask':ask, '/preview':preview, '/collect':collect}
 
 
 class API(BaseHTTPRequestHandler):
