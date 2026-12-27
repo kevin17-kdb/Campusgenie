@@ -137,7 +137,13 @@ app.use("/api", chatLimiter, async (req, res) => {
         return fail("Your college changed or expired. Reload this tab.", 409);
       if (typeof query !== "string" || !query.trim() || query.length > 600)
         return fail("Ask a question of up to 600 characters.");
-      return res.json(await agent("/ask", { docs: w.docs, query }));
+      return res.json(
+        await agent("/ask", {
+          docs: w.docs,
+          query,
+          local: req.body.local === true,
+        }),
+      );
     }
     return fail("Unknown endpoint.", 404);
   } catch (e) {

@@ -38,3 +38,11 @@ Open http://localhost:5173 in development. Run the tests with the virtual enviro
 Copy .env.example to .env for Compose. Set LLM_URL to a complete OpenAI-compatible chat completions endpoint, LLM_MODEL to the model name and LLM_KEY if needed. With this enabled, the service sends each question and retrieved passages to that provider. Responses without valid numbered references fall back to extracts. Set EMBEDDINGS=minilm to use Chroma's default neural embedding model (first run needs a model download). For development outside Compose, export these settings into the Python process environment.
 
 This is a local application. Keep the Python service and MongoDB private. Before hosting for untrusted users, isolate document parsing, enforce outbound network limits, add abuse controls and review site permissions. Never paste private or signed URLs.
+
+## Connect Ollama on your own computer
+
+1. Open Ollama and check installed models with `ollama list`. If needed, download a chat model with `ollama pull llama3.2:3b`. If the desktop app isn't running, start `ollama serve`.
+2. Open CampusGenie at http://127.0.0.1:5000 (or http://127.0.0.1:5173 in development) on that same computer. Import your college or try the example.
+3. In Assistant, click **Connect Ollama** and select a locally installed chat model. Ask a question and check the Ollama model label on the response. Refresh models after installing a new one.
+
+The browser calls the local Ollama API on port 11434. No public tunnel, Docker network changes or API token are needed. The app server still receives questions for retrieval. Selecting Ollama bypasses the optional server LLM and passes the retrieved snippets to your selected model. Choose a downloaded model, since cloud models may forward data externally. If generation fails or citations are missing or out of range, CampusGenie shows the source extract. A valid citation number alone does not guarantee accuracy.
