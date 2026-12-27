@@ -1,0 +1,229 @@
+.entryPage,
+.dash {
+  width: min(1120px, 92%);
+  margin: 36px auto 70px;
+}
+.entryPage {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  max-width: 980px;
+  align-items: center;
+  overflow: hidden;
+  background: white;
+  border-radius: 26px;
+  border: 1px solid #dbe3dc;
+}
+.studentArt,
+.entryPage form {
+  padding: clamp(22px, 4vw, 55px);
+  min-width: 0;
+}
+.studentArt {
+  background: #e9efe6;
+  align-self: stretch;
+  display: flex;
+  flex-direction: column;
+}
+.studentArt img {
+  width: 100%;
+  margin: auto auto 0;
+}
+.entryPage label {
+  display: block;
+  font-size: 14px;
+  font-weight: 600;
+  margin: 16px 0 6px;
+}
+.entryPage select,
+.entryPage input {
+  display: block;
+  box-sizing: border-box;
+  padding: 13px;
+  width: 100%;
+  border: 1px solid #cad6cc;
+  background: #fafbf8;
+  color: inherit;
+  border-radius: 10px;
+  font: inherit;
+  margin-top: 6px;
+}
+.entryPage button {
+  justify-content: center;
+  width: 100%;
+  margin-top: 12px;
+}
+.profile,
+.line,
+.tabs,
+.agentlist > div,
+.gpa {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+}
+.profile,
+.line,
+.gpa {
+  justify-content: space-between;
+}
+.profile {
+  background: #163f3b;
+  color: white;
+  border-radius: 24px;
+  padding: clamp(22px, 3vw, 40px);
+  flex-wrap: wrap;
+  overflow-wrap: anywhere;
+}
+.profile .eyebrow {
+  color: #b8dbcb;
+}
+.profile h2 {
+  margin: 10px 0 14px;
+}
+.profile button {
+  background: #ffdfba;
+  color: #193c38;
+  padding: 15px 18px;
+}
+.panels,
+.metrics {
+  display: grid;
+  gap: 16px;
+  margin-top: 18px;
+  grid-template-columns: 2fr 1fr;
+}
+.metrics {
+  grid-template-columns: repeat(4, 1fr);
+}
+.metrics button,
+.panel {
+  background: white;
+  border: 1px solid #dae4dd;
+  border-radius: 18px;
+  padding: 22px;
+  min-width: 0;
+}
+.metrics button {
+  display: grid;
+  text-align: left;
+  gap: 3px;
+  font-weight: 500;
+}
+.metrics button:hover {
+  border-color: #26665a;
+}
+.metrics b {
+  font: normal clamp(30px, 3vw, 44px) Georgia;
+  letter-spacing: -1px;
+}
+.panel h3 {
+  font-size: 19px;
+  margin: 10px 0;
+}
+.panel small {
+  display: block;
+  font-size: 13px;
+  font-weight: 400;
+}
+.line {
+  padding: 14px 0;
+  border-top: 1px solid #e3e9e4;
+  font-size: 15px;
+}
+.line strong,
+.line > small {
+  white-space: nowrap;
+}
+.tabs,
+.agentlist > div {
+  flex-wrap: wrap;
+  gap: 5px;
+  margin: 0 0 15px;
+}
+.tabs .on {
+  background: #174a44;
+  color: white;
+}
+.gpa {
+  font-size: 14px;
+  margin: 16px 0;
+}
+.gpa meter {
+  width: 45%;
+  accent-color: #247665;
+}
+.panel hr {
+  border: 0;
+  border-top: 1px solid #dae4dd;
+  margin: 22px 0;
+}
+.panel button:not(.on) {
+  color: #23645b;
+}
+.agentlist {
+  background: white;
+  border: 1px solid #dae4dd;
+  border-radius: 14px;
+  padding: 14px;
+  margin-top: 12px;
+}
+.agentlist button {
+  border: 1px solid #e3e9e4;
+}
+header nav {
+  flex-wrap: wrap;
+}
+.reply p {
+  white-space: pre-line;
+}
+@media (max-width: 850px) {
+  .metrics {
+    grid-template-columns: 1fr 1fr;
+  }
+  .panels,
+  .entryPage {
+    grid-template-columns: 1fr;
+  }
+  .studentArt img {
+    display: none;
+  }
+  .entryPage,
+  .dash {
+    margin-top: 18px;
+  }
+  .tabs button {
+    font-size: 13px;
+    padding: 8px;
+  }
+  .panel,
+  .metrics button {
+    padding: 15px;
+  }
+  .metrics {
+    gap: 10px;
+  }
+  .line {
+    font-size: 14px;
+  }
+  header nav {
+    justify-content: flex-start;
+  }
+}
+@media print {
+  header,
+  .metrics,
+  .tabs,
+  .dash button,
+  aside,
+  .status {
+    display: none !important;
+  }
+  .panels {
+    display: block;
+  }
+  .profile,
+  .profile .eyebrow {
+    background: white;
+    color: black;
+  }
+}

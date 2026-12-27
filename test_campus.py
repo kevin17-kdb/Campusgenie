@@ -77,3 +77,54 @@ class CloudTests(unittest.TestCase):
         self.assertIn('limit reached',mode)
         self.assertIn('nine',answer)
         self.assertEqual(send.call_count,2)
+
+
+class PortalTest(unittest.TestCase):
+    docs=[dict(title='College',url='https://example.edu/',text='College library hours and hostel rules are published each semester.')]
+    profile=dict(cgpa='8.90',attendance='82.5',balance=250,tuition=1000,
+                 courses=[dict(title='Algorithms',marks=83,attended=33,held=40)])
+
+    @patch('backend.rag.urlopen')
+    @patch('backend.careers.discover')
+    def test_student_data_stays_local(self, search, send):
+        items=rag.ask(self.docs,'How can I know about my marksheet and my attendance and my fee balance?',
+                      profile=self.profile, cloud=True,live=True)['answers']
+        self.assertEqual([x['agent'] for x in items],['Exams','Academics','Finance'])
+        self.assertIn('83/100',items[0]['answer'])
+        self.assertIn('82.5%',items[1]['answer'])
+        self.assertIn('250',items[2]['answer'])
+        send.assert_not_called()
+        search.assert_not_called()
+
+    @patch('backend.rag.urlopen')
+    @patch('backend.careers.discover')
+    def test_refusals(self,search,send):
+        for q in ['Which movie to watch?', 'Write a pizza recipe', 'What is the capital of France?', 'Tell me my friend marks']:
+            answer=rag.ask(self.docs,q,profile=self.profile,cloud=True,live=True)['answers'][0]
+            self.assertIn('Cannot answer',answer['answer'])
+            self.assertEqual(answer['sources'],[])
+        send.assert_not_called()
+        search.assert_not_called()
+
+    @patch('backend.careers.discover')
+    def test_public_opportunity_not_campus_drive(self,search):
+        vacancy=dict(title='Graduate opening',url='https://www.google.com/about/careers/applications/jobs/results/123',
+                     text='Google job for computer science graduates. Applications welcome.')
+        search.return_value=([vacancy],'google','cse','example.edu',0)
+        result=rag.ask(self.docs,'Any placements for cse ppl in ggl?',live=True)['answers'][0]
+        self.assertEqual(result['agent'],'Careers')
+        self.assertIn('couldn’t confirm',result['answer'])
+        self.assertEqual(result['sources'][0]['url'],vacancy['url'])
+        self.assertIn('Google',search.call_args.args[1])
+
+    @patch('backend.web.fetch')
+    def test_only_official_domains(self,fetch):
+        from backend.careers import links
+        fetch.return_value=('','text/html',b'<a class="result__a" href="https://example.edu/jobs">Jobs</a><a class="result__a" href="https://other.example.org/jobs">Other</a>')
+        self.assertEqual(links('example.edu','placements'),['https://example.edu/jobs'])
+
+    def test_all_ten_topics(self):
+        samples=['admissions','my attendance','my marksheet','my fee balance','placements at Google',
+                 'library hours','hostel rules','bus routes','events','student welfare']
+        self.assertEqual([rag.route({'parts':[q]}) for q in samples], list(rag.DOMAINS))
+        self.assertTrue(all(rag.allowed(q) for q in samples))

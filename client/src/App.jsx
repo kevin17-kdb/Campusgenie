@@ -1,3 +1,4 @@
+import { Login, Dashboard, Agents } from "./Portal";
 import { useEffect, useState, useRef } from "react";
 
 const paths = {
@@ -75,6 +76,7 @@ export default function App() {
     [query, setQuery] = useState(""),
     [messages, update] = useState([]);
   const [cloud, setCloud] = useState(false);
+  const [live, setLive] = useState(true);
   const end = useRef(null);
   function go(page) {
     setView(page);
@@ -86,7 +88,8 @@ export default function App() {
     update([]);
     setQuery("");
     setUrl("");
-    go(w ? "chat" : "setup");
+    setCloud(false);
+    go(w ? (w.profile ? "dashboard" : "login") : "setup");
   }
   async function run(label, fn) {
     setBusy(label);
@@ -120,35 +123,42 @@ export default function App() {
         version: campus.version,
         query: q,
         cloud,
+        live,
       });
       update((old) => [...old, { q, answers }]);
       setQuery("");
     });
   }
-  const prompts = campus?.sample
-    ? [
-        "How do I contact placements?",
-        "Where is the health centre?",
-        "Exam results and engineering syllabus",
-      ]
-    : campus?.docs.slice(0, 4).map((d) => d.title);
+  const prompts = [
+    "How can I see my marksheet?",
+    "My attendance and my fee balance",
+    "Any placements for CSE students at Google?",
+  ];
+  const home = campus ? (campus.profile ? "dashboard" : "login") : "setup";
+  const signin = (id, pin) =>
+    run("Signing in", async () =>
+      switchTo(
+        (await api("login", { id, pin, version: campus.version })).workspace,
+      ),
+    );
+  const logout = () =>
+    run("Signing out", async () =>
+      switchTo((await api("logout", { version: campus.version })).workspace),
+    );
   return (
     <>
       <header>
-        <button
-          className="logo"
-          disabled={!!busy}
-          onClick={() => go(campus ? "chat" : "setup")}
-        >
+        <button className="logo" disabled={!!busy} onClick={() => go(home)}>
           <i>
             <Icon id="book" />
           </i>
           CampusGenie
         </button>
-        {campus ? (
+        {campus?.profile ? (
           <nav>
             {[
-              ["chat", "Assistant", "chat"],
+              ["dashboard", "Dashboard", "school"],
+              ["chat", "Orchestrator", "chat"],
               ["sources", "Sources", "book"],
               ["setup", "Switch college", "plus"],
             ].map(([page, label, id]) => (
@@ -162,12 +172,26 @@ export default function App() {
                 {label}
               </button>
             ))}
+            <button disabled={!!busy} onClick={logout}>
+              Sign out
+            </button>
           </nav>
         ) : (
           <span className="tag">College assistant</span>
         )}
       </header>
       <main aria-busy={!!busy}>
+        {view === "login" && (
+          <Login
+            campus={campus}
+            busy={!!busy}
+            login={signin}
+            change={() => go("setup")}
+          />
+        )}
+        {view === "dashboard" && (
+          <Dashboard campus={campus} open={() => go("chat")} />
+        )}
         {view === "loading" && !busy && (
           <button onClick={() => location.reload()}>Retry connection</button>
         )}
@@ -178,13 +202,13 @@ export default function App() {
                 <Icon id="star" /> YOUR CAMPUS ASSISTANT
               </div>
               <h1>
-                One place for
+                Your campus,
                 <br />
-                college <em>answers.</em>
+                <em>in one place.</em>
               </h1>
               <p>
-                Connect your college website. Ask about exams, fees or
-                placements and see the pages behind each answer.
+                Choose your college, sign in to a demo dashboard and ask about
+                marks, attendance or placements.
               </p>
               <form
                 className="entry"
@@ -202,7 +226,7 @@ export default function App() {
                   placeholder="Enter your college website"
                 />
                 <button className="primary" disabled={!!busy}>
-                  Review pages <Icon id="arrow" />
+                  Choose college <Icon id="arrow" />
                 </button>
               </form>
               <div className="try">
@@ -253,7 +277,7 @@ export default function App() {
                 onClick={() =>
                   run("Cancelling", async () => {
                     await api("cancel", { approval: draft.approval });
-                    go(campus ? "chat" : "setup");
+                    go(home);
                   })
                 }
               >
@@ -337,6 +361,26 @@ export default function App() {
                 </button>
               )}
             </div>
+            <Agents
+              messages={messages}
+              busy={!!busy}
+              choose={(q) => {
+                setQuery(q);
+                document.querySelector('[aria-label="Question"]').focus();
+              }}
+            />
+            <label className="cloud">
+              <input
+                type="checkbox"
+                checked={live}
+                disabled={!!busy}
+                onChange={(e) => setLive(e.target.checked)}
+              />
+              <strong>Web search</strong>
+              <small>
+                Check college and employer pages for placement questions.
+              </small>
+            </label>
             <label className="cloud">
               <input
                 type="checkbox"
@@ -356,8 +400,11 @@ export default function App() {
                 <i>
                   <Icon id="star" />
                 </i>
-                <h2>What would you like to know?</h2>
-                <p>Ask one question or combine a few in the same message.</p>
+                <h2>Orchestrator</h2>
+                <p>
+                  Ask about your academic record or college. Combine up to five
+                  questions.
+                </p>
                 <div className="prompts">
                   {prompts.map((q, i) => (
                     <button key={i} disabled={!!busy} onClick={() => ask(q)}>
@@ -379,6 +426,22 @@ export default function App() {
                     </div>
                     {answers.length > 1 && <strong>{a.question}</strong>}
                     <p>{a.answer}</p>
+                    {a.mode === "Demo student record" && (
+                      <button onClick={() => go("dashboard")}>
+                        View dashboard →
+                      </button>
+                    )}
+                    {a.links?.map((link) => (
+                      <a
+                        className="source"
+                        key={link.url}
+                        href={link.url}
+                        rel="noopener noreferrer"
+                        target="_blank"
+                      >
+                        {link.label} <Icon id="link" />
+                      </a>
+                    ))}
                     {a.sources.map((s, j) => (
                       <details key={j}>
                         <summary>
@@ -407,7 +470,7 @@ export default function App() {
                   value={query}
                   disabled={!!busy}
                   onChange={(e) => setQuery(e.target.value)}
-                  placeholder="Ask about your college…"
+                  placeholder="Ask about marks, classes or placements…"
                 />
                 <button
                   aria-label="Send question"

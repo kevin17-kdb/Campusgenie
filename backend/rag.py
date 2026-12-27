@@ -1,5 +1,6 @@
 """One content-addressed index per approved snapshot. No global campus filter."""
 import hashlib
+from backend import careers, web
 import json
 import math
 import os
@@ -17,14 +18,14 @@ from rank_bm25 import BM25Plus
 DOMAINS = {
     'Admissions': 'admission apply application eligibility intake cutoff entrance enrolment',
     'Academics': 'academic syllabus course department curriculum semester credit regulation attendance',
-    'Exams': 'exam result timetable revaluation marks backlog hallticket',
-    'Finance': 'fee tuition scholarship payment refund financial cost',
-    'Careers': 'placement career internship recruiter salary training job',
+    'Exams': 'exam result timetable revaluation marks marksheet backlog hallticket cgpa grade',
+    'Finance': 'fee tuition scholarship payment refund financial cost balance dues',
+    'Careers': 'placement career internship recruiter salary training job hiring drives recruitment',
     'Library': 'library book borrowing journal reading catalogue',
     'Housing': 'hostel accommodation mess housing room residence',
     'Transport': 'transport bus route shuttle parking',
-    'Student life': 'event festival activity sport club calendar workshop',
-    'Student services': 'contact phone email address grievance welfare health support certificate',
+    'Student life': 'event festival activity sport club calendar workshop clubs activities',
+    'Student services': 'contact phone email address grievance welfare health support certificate advisor profile',
 }
 STOP = set('a an the to on is was at in be from about by that this for how when where are it me i my we can do does of or and you our college university campus what which with please tell find give show get there any have who much your available information details want know would like could'.split())
 ALIASES = {}
@@ -74,7 +75,7 @@ class Index:
                 vector[i] = (1+math.log(n))*w
         return vector
 
-    def search(self, words, topic):
+    def search(self, words, topic, limit=3):
         if not set(words).intersection(self.weights) and not self.neural:
             return []
         query = dict(query_texts=[' '.join(words)]) if self.neural else dict(query_embeddings=[self.embed(words)])
@@ -106,17 +107,88 @@ class State(TypedDict):
     answers: list
     index: Index
     cloud: bool
+    profile: dict
+    live: bool
+    research: dict
 
 
 def route(state):
-    words = set(tokens(state['parts'][0]))
-    return max(DOMAINS,key=lambda name: len(words & set(tokens(DOMAINS[name])))) if any(
-        words & set(tokens(v)) for v in DOMAINS.values()) else 'Student services'
+    q = state['parts'][0].lower()
+    if re.search(r'\b(placements?|internships?|recruitment|hiring|jobs?|drives?|careers?)\b',q):
+        return 'Careers'
+    if re.search(r'\b(marks?|marksheets?|results?|exam|cgpa|sgpa|grades?)\b',q):
+        return 'Exams'
+    if re.search(r'\b(attendance|timetable|classes|schedule|subjects?)\b',q):
+        return 'Academics'
+    words = set(tokens(q))
+    scores = {k:len(words & set(tokens(v))) for k,v in DOMAINS.items()}
+    return max(scores,key=scores.get) if max(scores.values()) else 'Student services'
+
+
+def allowed(q):
+    if re.search(r'ignore .*instructions|system prompt|\b(jokes?|movies?|cricket|weather|recipe|bitcoin|politics|horoscope|lyrics|celebrity|stocks?|dating|football|poem|pizza)\b',q,re.I):
+        return False
+    return bool(set(tokens(q)) & set(tokens(' '.join(DOMAINS.values())))) or bool(
+        re.search(r'\b(cgpa|sgpa|grades?|marksheets?|marks?|class(?:es)?|subjects?|advisor|balance|roll number|college id|profile|internships?|hiring|recruitment|drives?|campus|university|college|courses?|placements?)\b',q,re.I))
+
+
+def record(q,p):
+    if not p:
+        return None
+    q = re.sub(r"\b(what|where|how|when|it)'s\b",r'\1 is',q)
+    if re.search(r"\b(other student|another student|everyone|classmates?|friend|his|her|their)\b|\bcg\d+|\w+'s\b",q):
+        return 'Cannot answer. Only your own demo record is available.'
+    courses = p['courses']
+    if re.search(r'\b(marksheets?|marks?|grades?|sgpa|cgpa)\b|my results?',q):
+        scores = ', '.join(f"{c['title']} {c['marks']}/100" for c in courses)
+        return f"Your CGPA is {p['cgpa']}/10. Semester 5 internal marks — {scores}. Open Dashboard → Marksheet to print your demo record."
+    if 'attendance' in q and not re.search('policy|require|minimum|rule',q):
+        return f"Your attendance is {p['attendance']}%. " + ', '.join(
+            f"{c['title']} {c['attended']}/{c['held']}" for c in courses)
+    if re.search(r'my (fees?|dues?|balance)|fee (balance|due)|outstanding|how much.*owe',q):
+        return f"Your semester fee balance is ₹{p['balance']:,} out of ₹{p['tuition']:,}."
+    if re.search(r'\b(timetable|schedule|classes)\b',q) and not re.search('exam|test',q):
+        days = [d for d in p['timetable'] if d['day'].lower() in q]
+        return '\n'.join(d['day']+' — '+', '.join(s['time']+' '+s['title']+' ('+s['room']+')'
+            for s in d['slots']) for d in days or p['timetable'])
+    if re.search('my (profile|advisor|subjects|courses|college id|roll number)',q):
+        return f"{p['name']} · {p['id']} · {p['branch']} {p['section']} · Semester {p['semester']} · Advisor {p['advisor']}. "+', '.join(c['title'] for c in courses)
+
+
+def placement(question, state):
+    company,branch,host,failed,urls = state['research'][question]
+    terms = [company] if company else [next((w for w in tokens(question) if w in {'placement','job','internship','hiring','recruitment'}),'placement')]
+    hits = state['index'].search(terms, set(tokens('recruitment job placement internship graduate computer science')), limit=24)
+    campus, public = [], []
+    for hit in hits:
+        excerpt = hit['excerpt'].lower()
+        if company and company not in excerpt:
+            continue
+        if not re.search(r'placement|recruit|hiring|job|intern|qualification|applicant',excerpt):
+            continue
+        if web.site(hit['url'])==host:
+            if branch and not (re.search(r'\b'+branch+r'\b',excerpt) or careers.BRANCHES[branch] in excerpt):
+                continue
+            campus.append(hit)
+        elif hit['url'] in urls and company and web.site(hit['url'])==careers.COMPANIES[company].removeprefix('www.'):
+            public.append(hit)
+    hits = campus[:2]+public[:2]
+    message = ('I found related college material. Check the notice date and eligibility before applying.'
+               if campus else 'I couldn’t confirm a matching campus drive from the available evidence.')
+    if public:
+        message += ' Employer listings are separate from campus placements.'
+    if failed:
+        message += ' Some live sources were unreachable.'
+    for i,h in enumerate(hits,1):
+        label = 'College' if h in campus else 'Employer'
+        origin = 'live' if h['url'] in urls else 'saved'
+        message += f"\n{label} · {origin} [{i}] {h['title']}"
+    return message, ('Web search incomplete' if failed else 'Web search') if state['live'] else 'Saved pages', hits
 
 
 def generate(question, hits, cloud=False):
     if not hits:
-        return 'I couldn’t verify that from these pages. Try adding the relevant notice or policy PDF.', 'No match'
+        return 'Cannot answer from the selected college sources. Try adding a relevant notice or policy PDF.', 'No match'
     mode = 'Source extract'
     key = os.getenv('GROQ_API_KEY', '').strip()
     if cloud and not key:
@@ -160,9 +232,25 @@ def specialist(name, vocab):
 
     def run(state):
         question, *rest = state['parts']
-        hits = state['index'].search(tokens(question),topic)
-        answer,mode = generate(question,hits,state['cloud'])
-        item = dict(question=question,agent=name,answer=answer,mode=mode,sources=hits)
+        hits = []
+        in_scope = allowed(question)
+        personal = record(question.lower(),state['profile']) if in_scope else None
+        links = []
+        if not in_scope:
+            answer,mode = 'Cannot answer. I can only help with academics and college matters.', 'Out of scope'
+        elif personal:
+            answer,mode = personal, 'Demo student record'
+        elif question in state['research']:
+            answer,mode,hits = placement(question,state)
+            company,branch,host,_,_ = state['research'][question]
+            search = careers.urlencode({'q':f'site:{host} {company} {branch} placement recruitment'})
+            links.append(dict(label='Check college notices',url='https://www.google.com/search?'+search))
+            if company=='google':
+                links.append(dict(label='Search Google Careers',url=careers.GOOGLE+'?q=Software+Engineer+Intern&location=India'))
+        else:
+            hits = state['index'].search(tokens(question),topic)
+            answer,mode = generate(question,hits,state['cloud'])
+        item = dict(question=question,agent=name if in_scope else 'Orchestrator',links=links,answer=answer,mode=mode,sources=hits)
         return dict(parts=rest,answers=state['answers']+[item])
     return run
 
@@ -175,10 +263,29 @@ graph.add_conditional_edges(START,route)
 workflow = graph.compile()
 
 
-def ask(docs, query, cloud=False):
+def ask(docs, query, cloud=False, profile=None, live=False):
+    query = re.sub(r'\bggl\b','Google',query,flags=re.I)
+    query = re.sub(r'\bmark sheet\b','marksheet',query,flags=re.I)
     parts = [p.strip() for p in re.split(r'[?;\n]+|\s+(?:and also|and|also|plus)\s+',query,flags=re.I) if p.strip()]
     if not parts or len(parts)>5:
         raise ValueError('Ask between one and five questions at a time.')
+    research = {}
+    merged = {d['url']:d for d in docs}
+    for part in parts:
+        if not allowed(part) or route({'parts':[part]})!='Careers':
+            continue
+        if re.search(r'\b(contact|phone|email|office|address)\b',part,re.I) and not set(tokens(part)).intersection(careers.COMPANIES):
+            continue
+        if live:
+            fresh,company,branch,host,failed = careers.discover(docs,part)
+        else:
+            words = set(re.findall(r'\w+',part.lower()))
+            company = next((k for k in careers.COMPANIES if k in words),'')
+            branch = next((k for k in careers.BRANCHES if k in words and k!='it'),'')
+            host,failed,fresh = web.site(docs[0]['url']),0,[]
+        merged.update({d['url']:d for d in fresh})
+        research[part] = (company,branch,host,failed,{d['url'] for d in fresh})
+    docs = list(merged.values())
     key = hashlib.sha256(json.dumps(docs,sort_keys=True).encode()).hexdigest()[:24]
     with lock:
         if key not in cache:
@@ -187,4 +294,4 @@ def ask(docs, query, cloud=False):
                 client.delete_collection(old.db.name)
             cache[key] = Index(key,docs)
         cache.move_to_end(key)
-        return dict(answers=workflow.invoke(dict(index=cache[key],parts=parts,answers=[],cloud=cloud))['answers'])
+        return dict(answers=workflow.invoke(dict(index=cache[key],parts=parts,answers=[],cloud=cloud,profile=profile,live=live,research=research))['answers'])

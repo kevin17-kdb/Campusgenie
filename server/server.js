@@ -6,6 +6,7 @@ import { fileURLToPath } from "node:url";
 import { example } from "./example.js";
 import { chatLimiter } from "./middleware/rateLimit.js";
 
+import { accounts, student } from "./students.js";
 const app = express();
 const token = () => randomBytes(24).toString("hex");
 const ttl = 7 * 86400000;
@@ -42,7 +43,18 @@ async function load(id) {
   return row && row.expires > Date.now() ? row.data : null;
 }
 function summary(w) {
-  return w && { ...w, docs: w.docs.map(({ title, url }) => ({ title, url })) };
+  return (
+    w && {
+      name: w.name,
+      version: w.version,
+      created: w.created,
+      failed: w.failed,
+      sample: w.sample,
+      accounts,
+      profile: student(w.studentId),
+      docs: w.docs.map(({ title, url }) => ({ title, url })),
+    }
+  );
 }
 async function agent(path, payload) {
   const resp = await fetch(
@@ -131,15 +143,34 @@ app.use("/api", chatLimiter, async (req, res) => {
       else memory.delete(id);
       return res.json({ workspace: null });
     }
+    if (req.path === "/login" || req.path === "/logout") {
+      const w = await load(id);
+      if (!w || w.version !== version)
+        return fail("Reload the current college.", 409);
+      const login = req.path === "/login";
+      if (login && (!student(req.body.id) || req.body.pin !== "2026"))
+        return fail("Select a demo student and enter the demo PIN.", 401);
+      const next = {
+        ...w,
+        studentId: login ? req.body.id : null,
+        version: token(),
+      };
+      await save(id, next);
+      return res.json({ workspace: summary(next) });
+    }
     if (req.path === "/ask") {
       const w = await load(id);
       if (!w || w.version !== version)
         return fail("Your college changed or expired. Reload this tab.", 409);
+      const profile = student(w.studentId);
+      if (!profile) return fail("Sign in to the demo portal first.", 401);
       if (typeof query !== "string" || !query.trim() || query.length > 600)
         return fail("Ask a question of up to 600 characters.");
       return res.json(
         await agent("/ask", {
           docs: w.docs,
+          profile,
+          live: req.body.live === true,
           query,
           cloud: req.body.cloud === true,
         }),
