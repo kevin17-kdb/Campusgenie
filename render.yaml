@@ -1,0 +1,9 @@
+services:
+  - type: web
+    name: campusgenie-kdb
+    runtime: docker
+    plan: free
+    region: singapore
+    healthCheckPath: /healthz
+    dockerfilePath: ./Dockerfile
+    autoDeployTrigger: off

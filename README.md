@@ -68,3 +68,7 @@ In Orchestrator, enable **Groq AI** before asking. Groq receives ordinary matche
 This update ignores legacy LLM_URL settings. Rebuild and reload any old tabs. It does not manage other software on your computer. To stop the local app, run `docker compose down`. For continuous availability a separate host is needed. Keep Python and MongoDB private, protect access to the API and isolate document parsing before public deployment.
 
 For GitHub Codespaces, store GROQ_API_KEY as a **Codespaces secret** restricted to this repository and restart the codespace. Compose reads it from the environment. GitHub secrets are not automatically passed to local clones. Never commit a key, paste it into chat or place it in browser code.
+
+### Single-container demo hosting
+
+The root Dockerfile serves the UI and Express on PORT (default 10000). Python listens on loopback only. The /healthz endpoint waits for both services. The Render blueprint uses one free web service with manual deploys. Workspaces are temporary unless MONGO_URI is configured. Add a fresh GROQ_API_KEY only in the host's secret settings to enable optional summaries. GitHub Codespaces secrets do not transfer to a hosting provider.

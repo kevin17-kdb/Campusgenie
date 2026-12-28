@@ -80,6 +80,19 @@ async function agent(path, payload) {
   if (!resp.ok) throw Object.assign(new Error(data.error), { status: 422 });
   return data;
 }
+if (process.env.RENDER === "true") app.set("trust proxy", 1);
+app.get("/healthz", async (_req, res) => {
+  try {
+    const check = await fetch(
+      (process.env.AGENT_SERVICE_URL || "http://127.0.0.1:8100") + "/provider",
+      { method: "POST", body: "{}", signal: AbortSignal.timeout(2500) },
+    );
+    await check.text();
+    res.sendStatus(check.ok ? 200 : 503);
+  } catch {
+    res.sendStatus(503);
+  }
+});
 app.use(express.json({ limit: "12kb" }));
 app.use("/api", chatLimiter, async (req, res) => {
   res.set("Cache-Control", "no-store");
