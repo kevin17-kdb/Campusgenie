@@ -8,12 +8,15 @@ import re
 import threading
 from collections import Counter, OrderedDict
 from typing import TypedDict
-from urllib.error import HTTPError
-from urllib.request import Request, urlopen
+import logging
+
+import httpx
 
 import chromadb
 from langgraph.graph import StateGraph, START, END
 from rank_bm25 import BM25Plus
+
+logger = logging.getLogger(__name__)
 
 DOMAINS = {
     'Admissions': 'admission apply application eligibility intake cutoff entrance enrolment',
@@ -253,22 +256,36 @@ def generate(question, hits, cloud=False, careers_query=False):
             body = dict(model='openai/gpt-oss-20b', max_completion_tokens=1024, messages=[
                 dict(role='system', content=prompt),
                 dict(role='user', content=json.dumps(dict(question=question, passages=evidence)))])
-            req = Request('https://api.groq.com/openai/v1/chat/completions',
-                          data=json.dumps(body).encode(),
-                          headers={'Content-Type':'application/json', 'Authorization':'Bearer '+key})
-            with urlopen(req,timeout=12) as res:
-                choice = json.load(res)['choices'][0]
+            response = httpx.post(
+                'https://api.groq.com/openai/v1/chat/completions',
+                json=body,
+                headers={'Authorization': 'Bearer ' + key},
+                timeout=httpx.Timeout(20.0, connect=5.0),
+                follow_redirects=False,
+            )
+            response.raise_for_status()
+            choice = response.json()['choices'][0]
             answer = choice['message']['content'].strip()
             refs = re.findall(r'\[(\d+)\]',answer)
             if choice.get('finish_reason') == 'stop' and refs and all(1 <= int(n) <= len(hits) for n in refs):
                 return answer, 'Groq AI'
-        except HTTPError as err:
-            if err.code in (401,403):
-                mode = 'Source extract · Groq key rejected'
-            if err.code == 429:
+        except httpx.HTTPStatusError as err:
+            status = err.response.status_code
+            # Log only the status, never the credential, question, passages or response body.
+            logger.warning('Groq generation returned HTTP %s', status)
+            if status == 401:
+                mode = 'Source extract · Groq authentication failed'
+            elif status == 403:
+                mode = 'Source extract · Groq access denied'
+            elif status == 429:
                 mode = 'Source extract · Groq limit reached'
-        except (OSError, ValueError, TypeError, AttributeError, KeyError, IndexError):
-            pass
+            else:
+                mode = f'Source extract · Groq HTTP {status}'
+        except httpx.RequestError as err:
+            logger.warning('Groq connection failed: %s', type(err).__name__)
+            mode = 'Source extract · Groq connection unavailable'
+        except (ValueError, TypeError, AttributeError, KeyError, IndexError):
+            logger.warning('Groq returned an invalid completion')
     sentences = re.split(r'(?<=[.!?])\s+', hits[0]['excerpt'])
     best = max(sentences,key=lambda s:len(set(tokens(question)) & set(tokens(s))))
     start = sentences.index(best)

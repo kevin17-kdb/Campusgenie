@@ -46,13 +46,14 @@ class Internships(unittest.TestCase):
         self.assertIn('20000',next(s['job']['stipend'] for s in result['sources'] if s['job']['company']=='Wayground'))
 
     @patch.dict('os.environ',GROQ_API_KEY='test')
-    @patch('backend.rag.urlopen')
+    @patch('backend.rag.httpx.post')
     @patch('backend.openings.read_board',return_value=[ROW])
     def test_named_and_groq(self,read,send,_):
-        send.return_value=BytesIO(json.dumps({'choices':[dict(finish_reason='stop',message=dict(content='Internship [1]'))]}).encode())
+        import httpx
+        send.return_value=httpx.Response(200,request=httpx.Request('POST','https://api.groq.com/openai/v1/chat/completions'),json={'choices':[dict(finish_reason='stop',message=dict(content='Internship [1]'))]})
         answer=rag.ask(DOCS,QUERY+' at Wayground',cloud=True,live=True)['answers'][0]
         read.assert_called_once_with('wayground')
-        self.assertIn(b'Software Engineer Intern',send.call_args.args[0].data)
+        self.assertIn('Software Engineer Intern',json.dumps(send.call_args.kwargs['json']))
         self.assertIn('Internship [1]',answer['answer'])
         self.assertIn('Groq AI',answer['mode'])
 

@@ -52,31 +52,47 @@ class CloudTests(unittest.TestCase):
     hits = [dict(excerpt='The library opens at nine.')]
 
     @patch.dict('os.environ', {'GROQ_API_KEY':'test-only','LLM_URL':'http://localhost:11434'})
-    @patch('backend.rag.urlopen')
+    @patch('backend.rag.httpx.post')
     def test_opt_in_and_no_evidence(self, send):
         rag.generate('Library hours', self.hits)
         rag.generate('Missing', [], cloud=True)
         send.assert_not_called()
 
     @patch.dict('os.environ', {'GROQ_API_KEY':''})
-    @patch('backend.rag.urlopen')
+    @patch('backend.rag.httpx.post')
     def test_keyless(self, send):
         self.assertIn('key missing', rag.generate('Library', self.hits, cloud=True)[1])
         send.assert_not_called()
 
     @patch.dict('os.environ', {'GROQ_API_KEY':'test-only'})
-    @patch('backend.rag.urlopen')
+    @patch('backend.rag.httpx.post')
     def test_summary_and_limit(self, send):
-        from urllib.error import HTTPError
-        send.return_value.__enter__.return_value.read.return_value = (
-            b'{"choices":[{"message":{"content":"Nine [1]"},"finish_reason":"stop"}]}')
+        import httpx
+        url = 'https://api.groq.com/openai/v1/chat/completions'
+        request = httpx.Request('POST', url)
+        send.return_value = httpx.Response(200, request=request,
+            json={'choices':[{'message':{'content':'Nine [1]'},'finish_reason':'stop'}]})
         self.assertEqual(rag.generate('Library',self.hits,cloud=True),('Nine [1]','Groq AI'))
-        self.assertEqual(send.call_args.args[0].full_url,'https://api.groq.com/openai/v1/chat/completions')
-        send.side_effect = HTTPError('',429,'Limit',{},None)
+        self.assertEqual(send.call_args.args[0], url)
+        self.assertEqual(send.call_args.kwargs['headers']['Authorization'],'Bearer test-only')
+        send.return_value = httpx.Response(429,request=request)
         answer, mode = rag.generate('Library',self.hits,cloud=True)
         self.assertIn('limit reached',mode)
         self.assertIn('nine',answer)
         self.assertEqual(send.call_count,2)
+
+    @patch.dict('os.environ', {'GROQ_API_KEY':'test-only'})
+    @patch('backend.rag.httpx.post')
+    def test_provider_errors(self, send):
+        import httpx
+        request = httpx.Request('POST','https://api.groq.com/openai/v1/chat/completions')
+        for status, label in [(401,'authentication failed'),(403,'access denied'),(503,'HTTP 503')]:
+            send.return_value = httpx.Response(status,request=request)
+            answer, mode = rag.generate('Library',self.hits,cloud=True)
+            self.assertIn(label,mode)
+            self.assertIn('[1]',answer)
+        send.side_effect = httpx.ConnectTimeout('timed out')
+        self.assertIn('connection unavailable',rag.generate('Library',self.hits,cloud=True)[1])
 
 
 class PortalTest(unittest.TestCase):
@@ -84,7 +100,7 @@ class PortalTest(unittest.TestCase):
     profile=dict(cgpa='8.90',attendance='82.5',balance=250,tuition=1000,
                  courses=[dict(title='Algorithms',marks=83,attended=33,held=40)])
 
-    @patch('backend.rag.urlopen')
+    @patch('backend.rag.httpx.post')
     @patch('backend.careers.discover')
     def test_student_data_stays_local(self, search, send):
         items=rag.ask(self.docs,'How can I know about my marksheet and my attendance and my fee balance?',
@@ -96,7 +112,7 @@ class PortalTest(unittest.TestCase):
         send.assert_not_called()
         search.assert_not_called()
 
-    @patch('backend.rag.urlopen')
+    @patch('backend.rag.httpx.post')
     @patch('backend.careers.discover')
     def test_refusals(self,search,send):
         for q in ['Which movie to watch?', 'Write a pizza recipe', 'What is the capital of France?', 'Tell me my friend marks']:
@@ -140,7 +156,7 @@ class LibraryTest(unittest.TestCase):
             now=datetime(2026,month,day,hour,minute,tzinfo=IST)
             self.assertIn(status,schedule('is library open now',now)[0])
 
-    @patch('backend.rag.urlopen')
+    @patch('backend.rag.httpx.post')
     def test_screenshot(self,send):
         from backend.library import URL
         docs=[dict(url=URL,title='OU library',text='Library hours and holidays')]
