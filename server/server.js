@@ -80,7 +80,8 @@ async function agent(path, payload) {
   if (!resp.ok) throw Object.assign(new Error(data.error), { status: 422 });
   return data;
 }
-if (process.env.RENDER === "true") app.set("trust proxy", 1);
+const space = Boolean(process.env.SPACE_ID);
+if (space || process.env.RENDER === "true") app.set("trust proxy", 1);
 app.get("/healthz", async (_req, res) => {
   try {
     const check = await fetch(
@@ -101,9 +102,10 @@ app.use("/api", chatLimiter, async (req, res) => {
     token();
   res.cookie("cg", id, {
     httpOnly: true,
-    sameSite: "strict",
+    sameSite: space ? "none" : "strict",
+    partitioned: space,
     maxAge: ttl,
-    secure: req.secure || req.headers["x-forwarded-proto"] === "https",
+    secure: space || req.secure || req.headers["x-forwarded-proto"] === "https",
   });
   const fail = (error, status = 400) => res.status(status).json({ error });
   try {

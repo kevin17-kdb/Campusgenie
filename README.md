@@ -1,3 +1,14 @@
+---
+title: CampusGenie
+emoji: 🎓
+colorFrom: indigo
+colorTo: blue
+sdk: docker
+app_port: 7860
+suggested_hardware: cpu-basic
+short_description: Student dashboard and campus assistant with web retrieval
+---
+
 # CampusGenie
 
 Choose a college, sign in as one of five fictional students, and check your academic dashboard. Open **Orchestrator** to ask questions across ten campus topics. Connect a public HTTPS site or text PDF, review the discovered pages and approve the import. **Switch college** replaces the current sources and clears chat after approval.
@@ -71,4 +82,8 @@ For GitHub Codespaces, store GROQ_API_KEY as a **Codespaces secret** restricted 
 
 ### Single-container demo hosting
 
-The root Dockerfile serves the UI and Express on PORT (default 10000). Python listens on loopback only. The /healthz endpoint waits for both services. The Render blueprint uses one free web service with manual deploys. Workspaces are temporary unless MONGO_URI is configured. Add a fresh GROQ_API_KEY only in the host's secret settings to enable optional summaries. GitHub Codespaces secrets do not transfer to a hosting provider.
+The root Dockerfile serves the UI and Express on PORT (default 7860). Python listens on loopback only. The /healthz endpoint waits for both services. The Render blueprint uses one free web service with manual deploys. Workspaces are temporary unless MONGO_URI is configured. Add a fresh GROQ_API_KEY only in the host's secret settings to enable optional summaries. GitHub Codespaces secrets do not transfer to a hosting provider.
+
+### Hugging Face Spaces
+
+Use Docker on CPU Basic and serve port 7860. Open the direct hf.space URL for a first-party session. The sample student records are fictional. Imports and sessions are temporary and may reset after the Space sleeps. Add a fresh GROQ_API_KEY in Space secrets for optional summaries. Public retrieval works without it. Never store credentials in the repository.
